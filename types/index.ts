@@ -127,6 +127,7 @@ export interface AnalysisResult {
   topPool: TopPool | null;
   chart: ChartPoint[];
   explanation: string | null;
+  movement: MovementBlock;
   /** Largest recent trades (same list as tradesBlock.trades, kept for convenience). */
   trades: LargeTrade[];
   holders: HoldersBlock;
@@ -136,4 +137,110 @@ export interface AnalysisResult {
 
 export interface ApiErrorBody {
   error: { code: string; message: string };
+}
+
+/* ---- Phase 5: movement calculation + explanation ---- */
+
+export type ClassificationId =
+  | 'strong-buying-pressure'
+  | 'strong-selling-pressure'
+  | 'high-volume-breakout'
+  | 'low-volume-price-movement'
+  | 'whale-accumulation'
+  | 'whale-distribution'
+  | 'mixed-market-activity'
+  | 'insufficient-evidence';
+
+export interface MovementClassification {
+  id: ClassificationId;
+  label: string;
+  /** Why this classification was assigned, with the numbers behind it. */
+  reason: string;
+}
+
+export interface WalletNetActivity {
+  wallet: string;
+  netUsd: number;
+  buyUsd: number;
+  sellUsd: number;
+  tradeCount: number;
+  /** |net| as % of sampled buy+sell volume. */
+  shareOfSampledVolumePct: number;
+}
+
+export interface MovementCalculations {
+  priceChangePct: number | null;
+  /** Price change derived from the OHLCV chart series, when available. */
+  chartPriceChangePct: number | null;
+  /** Second-half vs first-half chart volume change %; null if series too short. */
+  volumeChangePct: number | null;
+  volumeChangeMethod: string | null;
+  poolVolumeUsd: number | null;
+  volume24hUsd: number | null;
+  liquidityUsd: number | null;
+  buyCount: number | null;
+  sellCount: number | null;
+  buyVolumeUsd: number | null;
+  sellVolumeUsd: number | null;
+  netPressureUsd: number | null;
+  /** |net| / (buy+sell) sampled volume, 0..1. */
+  netRatio: number | null;
+  uniqueBuyers: number | null;
+  uniqueSellers: number | null;
+  sampledTradeCount: number;
+  sampleTruncated: boolean;
+  /** A sampled trade at/above this USD size counts as significant (5% of sampled volume). */
+  significantThresholdUsd: number | null;
+  significantTradeCount: number | null;
+  largestBuy: LargeTrade | null;
+  largestSell: LargeTrade | null;
+  largestNetBuyer: WalletNetActivity | null;
+  largestNetSeller: WalletNetActivity | null;
+  topHolderPct: number | null;
+  top10HolderPct: number | null;
+  holderCountReported: number;
+}
+
+export interface EvidenceConfidence {
+  level: 'High' | 'Medium' | 'Low';
+  /** Deterministic completeness score, not a probability. */
+  score: number;
+  maxScore: number;
+  reasons: string[];
+}
+
+export interface ExplanationSections {
+  whatHappened: string;
+  evidence: string;
+  walletActivity: string;
+  uncertain: string;
+  watchNext: string;
+}
+
+export interface EvidenceLink {
+  label: string;
+  url: string;
+  kind: 'market' | 'pool' | 'transaction' | 'wallet' | 'holders' | 'token';
+}
+
+export interface MovementBlock {
+  calculations: MovementCalculations;
+  classifications: MovementClassification[];
+  confidence: EvidenceConfidence;
+  explanation: {
+    sections: ExplanationSections;
+    generatedBy: 'ai' | 'evidence-fallback';
+    /** Human label shown in UI, e.g. "Evidence summary (AI not configured)". */
+    label: string;
+    model: string | null;
+  };
+  evidenceLinks: EvidenceLink[];
+  freshness: {
+    marketFetchedAt: string;
+    tradesFetchedAt: string;
+    holdersFetchedAt: string;
+    holdersDataUpdatedAt: string | null;
+  };
+  /** Plain reasons evidence is thin (empty when evidence is complete). */
+  insufficientReasons: string[];
 }

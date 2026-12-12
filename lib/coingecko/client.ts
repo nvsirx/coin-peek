@@ -11,6 +11,8 @@
 import type { ActivitySummary, AnalysisResult, ChartPoint, HoldersBlock, LargeTrade, TimeWindow, TopPool, TradesBlock } from '@/types';
 import { fetchHolders } from '@/lib/solana/holders';
 import { COINGECKO_HOLDERS_SOURCE, LARGE_HOLDER_THRESHOLD_PCT, parseTopHolders } from '@/lib/coingecko/topHolders';
+import { calculateMovement } from '@/lib/analysis/movement';
+import { buildEvidenceLinks, generateExplanation } from '@/lib/ai/explain';
 
 export type ProviderErrorCode = 'TOKEN_NOT_FOUND' | 'RATE_LIMITED' | 'UPSTREAM_AUTH' | 'UPSTREAM_ERROR';
 
@@ -206,7 +208,7 @@ async function fetchTradesBlock(
   top: ParsedPool | null,
   address: string,
   window: TimeWindow,
-): Promise<TradesBlock> {
+): Promise<{ block: TradesBlock; sampled: LargeTrade[] }> {
   const base: TradesBlock = {
     status: 'unavailable',
     trades: [],
@@ -217,7 +219,7 @@ async function fetchTradesBlock(
     note: null,
   };
   if (!top?.pool.address) {
-    return { ...base, note: 'No active liquidity pool was found, so recent trades are unavailable.' };
+    return { block: { ...base, note: 'No active liquidity pool was found, so recent trades are unavailable.' }, sampled: [] };
   }
   let rows: unknown[];
   try {
@@ -227,7 +229,7 @@ async function fetchTradesBlock(
     );
     rows = isRecord(json) && Array.isArray(json.data) ? json.data : [];
   } catch {
-    return { ...base, note: 'Recent trades could not be fetched from the provider right now. This does not mean there was no trading.' };
+    return { block: { ...base, note: 'Recent trades could not be fetched from the provider right now. This does not mean there was no trading.' }, sampled: [] };
   }
 
   const now = Date.now();
@@ -258,9 +260,12 @@ async function fetchTradesBlock(
   const truncated = rows.length >= TRADE_SAMPLE_CAP && oldestReturned > windowStart;
   if (parsed.length === 0) {
     return {
-      ...base,
-      status: 'empty',
-      note: `No trades on this pool were returned inside the last ${window}. That is an empty sample from this pool, not proof of zero activity chain-wide.`,
+      block: {
+        ...base,
+        status: 'empty',
+        note: `No trades on this pool were returned inside the last ${window}. That is an empty sample from this pool, not proof of zero activity chain-wide.`,
+      },
+      sampled: [],
     };
   }
 
@@ -299,13 +304,16 @@ async function fetchTradesBlock(
     .slice(0, 10);
 
   return {
-    ...base,
-    status: 'ok',
-    trades: largest,
-    activity,
-    note: truncated
-      ? `Sample truncated: the provider returns at most ${TRADE_SAMPLE_CAP} recent trades, which does not reach back the full ${window} for this pool. Figures cover the retrieved sample only.`
-      : null,
+    block: {
+      ...base,
+      status: 'ok',
+      trades: largest,
+      activity,
+      note: truncated
+        ? `Sample truncated: the provider returns at most ${TRADE_SAMPLE_CAP} recent trades, which does not reach back the full ${window} for this pool. Figures cover the retrieved sample only.`
+        : null,
+    },
+    sampled: parsed,
   };
 }
 
@@ -387,34 +395,58 @@ async function analyzeTokenUncached(address: string, window: TimeWindow): Promis
   }
   const a = data.attributes;
   const top = parseTopPool(isRecord(json) ? json.included : null, address, window);
-  const [chart, tradesBlock, holders] = await Promise.all([
+  const [chart, tradesResult, holders] = await Promise.all([
     top && !top.inverted && top.pool.address ? fetchChart(provider, top, window) : Promise.resolve([] as ChartPoint[]),
     fetchTradesBlock(provider, top, address, window),
     fetchHoldersBlock(provider, address),
   ]);
 
+  const tradesBlock = tradesResult.block;
+  const token = {
+    address,
+    name: str(a.name),
+    symbol: str(a.symbol),
+    logoUrl: str(a.image_url),
+  };
+  const market = {
+    priceUsd: num(a.price_usd),
+    priceChangePct: top?.priceChangePct ?? null,
+    volumeUsd: top?.volumeUsd ?? null,
+    volume24hUsd: isRecord(a.volume_usd) ? num(a.volume_usd.h24) : null,
+    marketCapUsd: num(a.market_cap_usd),
+    fdvUsd: num(a.fdv_usd),
+    liquidityUsd: num(a.total_reserve_in_usd),
+    source: provider.label,
+    fetchedAt: new Date().toISOString(),
+  };
+  const topPool = top?.pool ?? null;
+  const movementResult = calculateMovement({
+    window, market, topPool, chart, tradesBlock,
+    sampledTrades: tradesResult.sampled, holders,
+  });
+  const ctx = { token, window, market, topPool, tradesBlock, holders };
+  const generated = await generateExplanation(ctx, movementResult);
   return {
-    token: {
-      address,
-      name: str(a.name),
-      symbol: str(a.symbol),
-      logoUrl: str(a.image_url),
-    },
+    token,
     window,
-    market: {
-      priceUsd: num(a.price_usd),
-      priceChangePct: top?.priceChangePct ?? null,
-      volumeUsd: top?.volumeUsd ?? null,
-      volume24hUsd: isRecord(a.volume_usd) ? num(a.volume_usd.h24) : null,
-      marketCapUsd: num(a.market_cap_usd),
-      fdvUsd: num(a.fdv_usd),
-      liquidityUsd: num(a.total_reserve_in_usd),
-      source: provider.label,
-      fetchedAt: new Date().toISOString(),
-    },
-    topPool: top?.pool ?? null,
+    market,
+    topPool,
     chart,
-    explanation: null,
+    explanation: generated.sections.whatHappened,
+    movement: {
+      calculations: movementResult.calculations,
+      classifications: movementResult.classifications,
+      confidence: movementResult.confidence,
+      explanation: generated,
+      evidenceLinks: buildEvidenceLinks(ctx, movementResult),
+      freshness: {
+        marketFetchedAt: market.fetchedAt,
+        tradesFetchedAt: tradesBlock.fetchedAt,
+        holdersFetchedAt: holders.fetchedAt,
+        holdersDataUpdatedAt: holders.dataUpdatedAt,
+      },
+      insufficientReasons: movementResult.insufficientReasons,
+    },
     trades: tradesBlock.trades,
     holders,
     tradesBlock,

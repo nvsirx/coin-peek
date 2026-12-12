@@ -12,7 +12,7 @@ data, real wallet activity and verifiable transaction links.
 > market cap, FDV, liquidity, OHLCV charts, the largest recent trades and wallet
 > activity on the most-liquid pool, and the largest holders (CoinGecko
 > onchain top holders when an Analyst key is configured, Solana RPC fallback).
-> AI explanation and wallet impact land in Phases 6–7.
+> Wallet impact lands in Phase 6 (per the current plan).
 > No market data is faked at any phase: unavailable data is always labelled
 > unavailable, never shown as zero or invented.
 
@@ -20,9 +20,26 @@ data, real wallet activity and verifiable transaction links.
 
 - **Token analysis** — paste any Solana token contract address, choose 1h / 6h / 24h.
 - **Live market data** — price, % change, volume, market cap and liquidity via CoinGecko.
-- **"Why It Moved"** — an AI explanation grounded only in retrieved evidence
-  (price action, volume, large trades, wallet activity). If evidence is
-  insufficient, it says so; correlation is never presented as proven causation.
+- **"Why It Moved"** — a movement calculation engine (price/volume change,
+  buy/sell counts and USD flow, net pressure ratio, unique buyers/sellers,
+  significant trades, largest net-buying/selling wallets, holder
+  concentration) plus threshold-based classifications (strong buying/selling
+  pressure, high-volume breakout, low-volume movement, whale
+  accumulation/distribution, mixed activity, insufficient evidence — every
+  threshold is stated in the UI) and an A–E explanation (what happened,
+  evidence, wallet activity, uncertainty, what to watch). With `AI_API_KEY` +
+  `AI_MODEL` set, a server-side OpenAI-compatible model writes the explanation
+  from structured evidence only; without a key (or on provider failure) a
+  deterministic evidence summary from the same calculations is shown and
+  labelled as such — never passed off as AI. Confidence reflects evidence
+  completeness, not a probability. Evidence links (Solscan token/pool/wallet/
+  tx, provider market page) are built by code from real retrieved data.
+  Any Solana mint (SPL or Token-2022) with an active pool resolves dynamically
+  via CoinGecko onchain endpoints — there is no token whitelist. Pool
+  selection uses ONE most-liquid pool where the token is the base token, so
+  pool volume is never double-counted; token-wide 24h volume is reported
+  separately. Illiquid/new tokens get explicit insufficient-evidence states,
+  not errors or zeros.
 - **Biggest wallets & trades** — largest holders (balances; primary source
   CoinGecko onchain `top_holders` when a CoinGecko Analyst key is configured,
   Solana RPC `getTokenLargestAccounts` as fallback — the UI always names the
@@ -86,8 +103,9 @@ All keys are **server-side only** and must never be committed. Copy
 | `COINGECKO_API_KEY` | CoinGecko API key (Demo or Pro/Analyst plan) |
 | `COINGECKO_API_BASE` | `https://api.coingecko.com/api/v3` (Demo) or `https://pro-api.coingecko.com/api/v3` (Pro/Analyst) |
 | `SOLANA_RPC_URL` | Solana RPC endpoint (public default provided; a dedicated provider is recommended) |
-| `AI_API_KEY` | AI provider key for explanations (Phase 6) |
-| `AI_MODEL` | AI model name (Phase 6) |
+| `AI_API_KEY` | AI provider key for explanations (Phase 5; optional — evidence-summary fallback without it) |
+| `AI_MODEL` | AI model name (Phase 5) |
+| `AI_API_BASE` | OpenAI-compatible API base (default `https://api.openai.com/v1`) |
 
 ## API configuration
 
@@ -103,8 +121,11 @@ All keys are **server-side only** and must never be committed. Copy
 - **Solana RPC:** the public endpoint works to start but is rate-limited. For
   production use a dedicated provider (e.g. Helius, QuickNode, Triton) and put
   its URL in `SOLANA_RPC_URL`.
-- **AI:** configured in Phase 6 through `lib/ai/`; the provider is abstracted
-  so it can be swapped without touching the UI.
+- **AI:** any OpenAI-compatible chat-completions provider via `lib/ai/`
+  (`AI_API_KEY`, `AI_MODEL`, `AI_API_BASE`), server-side only. The model
+  receives structured calculated evidence only — no raw trade dump — and its
+  output is shape-validated; invalid output or provider errors fall back to
+  the deterministic evidence summary. Evidence links are never model-generated.
 
 ## Development commands
 

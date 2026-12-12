@@ -43,7 +43,7 @@ export default function Home() {
         <div className="mt-6 grid gap-6">
           <TokenOverview result={a.result} window={a.window} />
           <PriceVolumeCharts result={a.result} window={a.window} />
-          <WhyItMoved />
+          <WhyItMoved result={a.result} />
           <BiggestTrades result={a.result} />
           <WalletImpact />
           <SourcesFooter />

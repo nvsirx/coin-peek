@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test:holders": "tsc scripts/test-top-holders.ts --outDir /tmp/coin-peek-test --module commonjs --target es2022 --moduleResolution node --skipLibCheck && node /tmp/coin-peek-test/scripts/test-top-holders.js"
+    "test:holders": "tsc scripts/test-top-holders.ts --outDir /tmp/coin-peek-test --module commonjs --target es2022 --moduleResolution node --skipLibCheck && node /tmp/coin-peek-test/scripts/test-top-holders.js",
+    "test:movement": "tsc scripts/test-movement.ts --outDir /tmp/coin-peek-test --module commonjs --target es2022 --moduleResolution node --skipLibCheck --esModuleInterop && node /tmp/coin-peek-test/scripts/test-movement.js"
   },
   "dependencies": {
     "lucide-react": "^0.469.0",

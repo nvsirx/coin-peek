@@ -89,3 +89,48 @@
 - Local verification without a key: BONK/USDC analysis still works via the
   GeckoTerminal fallback with holders in the honest RPC/unavailable state;
   typecheck + production build pass.
+
+## 2026-12-12 — Phase 5: movement calculation + AI explanation engine
+
+- `lib/analysis/movement.ts` (pure, fixture-tested): price change, chart
+  volume change (second-half vs first-half OHLCV volume, method labelled,
+  null when series too short), buy/sell counts + USD, net pressure + net
+  ratio, unique buyers/sellers, significant trades (≥5% of sampled volume),
+  largest buy/sell, largest net-buying/selling wallets, top-1/top-10 holder
+  concentration. Confidence = deterministic evidence-completeness score
+  (x/8 with reasons, capped at Medium when sample truncated or liquidity
+  unreported/very low, Low when evidence insufficient) — not a probability.
+- Classifications with stated thresholds (UI footnote): strong buying/selling
+  pressure (net ratio ≥20%, ≥20 trades, ≥$500 sampled), high-volume breakout
+  (|price| ≥5% + volume change ≥+50%), low-volume movement (|price| ≥3% on
+  falling volume), whale accumulation/distribution (one wallet net flow ≥10%
+  of sampled volume and ≥$1,000; router/aggregator caveat shown), mixed
+  activity, insufficient evidence (<10 trades, <$100 sampled volume, or no
+  price change). Multiple may apply; none assigned from missing data.
+- `lib/ai/explain.ts`: OpenAI-compatible chat completions, server-side,
+  structured evidence JSON only, A–E sections, causality rules in the system
+  prompt, output shape-validated (URLs rejected — links are code-built),
+  15s timeout. No key / provider failure / invalid output -> deterministic
+  evidence summary from the same calculations, labelled "Evidence summary
+  (AI not configured)" / "AI unavailable — evidence summary". Insufficient
+  evidence always includes: "Available data shows the movement, but does not
+  establish a definitive cause."
+- No token whitelist: any Solana mint resolves dynamically via CoinGecko
+  onchain (GeckoTerminal fallback locally). Pool selection unchanged from
+  Phase 3: one most-liquid base-token pool, no volume double-counting.
+- Tests: `npm run test:movement` 20/20 (synthetic fixtures only). Live matrix
+  (GeckoTerminal fallback, holders unavailable via public RPC 429): BONK
+  1h/6h/24h whale accumulation (one wallet 35.9% of sampled volume 24h),
+  USDC + wrapped SOL insufficient evidence (quote-side most-liquid pool, no
+  window price change — disclosed, not derived), JUP high-volume breakout +
+  whale distribution, WIF whale accumulation, RAY strong selling pressure,
+  newly launched CONCENTRIC (-93.35%, $0.12 sampled volume) correctly
+  insufficient evidence / Low confidence. Unknown address -> typed
+  TOKEN_NOT_FOUND. Evidence links verified against returned trades/wallets.
+  Typecheck + production build pass. Screenshots phase5-desktop/mobile
+  (gitignored).
+- Limitations: AI path untested live (no AI key on this machine); holders
+  still unavailable locally (RPC 429, no CoinGecko key in app env) so
+  concentration is null in local tests; Token-2022 supported by the same
+  mint-address provider/RPC path but not separately live-verified; sampled
+  wallets may be routers/aggregators (caveat shown, identities never guessed).
