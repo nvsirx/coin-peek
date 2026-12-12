@@ -25,7 +25,14 @@ export default function SourcesFooter() {
           </li>
         ))}
       </ul>
-      <p className="mt-4 flex items-start gap-2 text-sm leading-relaxed text-muted">
+      <p className="mt-4 text-sm font-medium text-white">
+        Data by CoinGecko API
+        <span className="font-normal text-muted">
+          {' '}— market and onchain data via CoinGecko (GeckoTerminal onchain fallback when no API key is configured);
+          Solana RPC for wallet holdings. Every block labels its actual source.
+        </span>
+      </p>
+      <p className="mt-3 flex items-start gap-2 text-sm leading-relaxed text-muted">
         <ShieldCheck size={16} className="mt-0.5 shrink-0 text-emerald-400" />
         Every metric shows its source and fetch time. Unavailable data is labelled as unavailable — never shown as zero,
         and never filled in with invented numbers. Coin Peek is an analysis tool, not financial advice.

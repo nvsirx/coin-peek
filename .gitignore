@@ -12,3 +12,7 @@ next-env.d.ts
 *.tsbuildinfo
 
 screenshots/
+
+# README screenshots are tracked
+!/docs/screenshots/
+!/docs/screenshots/*.png

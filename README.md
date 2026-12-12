@@ -2,13 +2,21 @@
 
 **Every token move has a story.**
 
+**Live app: https://coinpeek.up.railway.app**
+
 Coin Peek is an AI-powered Solana token movement analyzer. Paste a Solana token
 contract address, pick a time window (1h, 6h or 24h), and get a clear,
 data-backed explanation of why that token's price moved — using live market
 data, real wallet activity and verifiable transaction links.
 
-> Status: **Phase 6 complete** (live market data + wallet/trade intelligence +
-> movement explanation + wallet impact).
+![Coin Peek dashboard — BONK analysis with wallet impact](docs/screenshots/phase6-desktop.png)
+
+![Coin Peek "Why It Moved" movement explanation](docs/screenshots/phase5-desktop.png)
+
+<img src="docs/screenshots/phase6-mobile.png" alt="Coin Peek on mobile" width="360" />
+
+> Status: **Live in production on Railway** (live market data + wallet/trade
+> intelligence + movement explanation + wallet impact).
 > Paste a Solana token address and Coin Peek fetches real price, % change, volume,
 > market cap, FDV, liquidity, OHLCV charts, the largest recent trades and wallet
 > activity on the most-liquid pool, and the largest holders (CoinGecko
@@ -66,6 +74,63 @@ data, real wallet activity and verifiable transaction links.
   current balance that is never presented as actual gain/loss. An invalid
   wallet address is reported in the wallet section without failing the token
   analysis.
+
+## How CoinGecko API is used
+
+CoinGecko is the core data provider; every market number in the app comes
+from its **onchain** endpoints, called server-side only (`lib/coingecko/`) so
+the API key never reaches the browser. With an Analyst (paid-plan) key the
+base is `https://pro-api.coingecko.com/api/v3` with the `x-cg-pro-api-key`
+header (Demo keys use `https://api.coingecko.com/api/v3` +
+`x-cg-demo-api-key`; the header is chosen from the configured base):
+
+- `GET /onchain/networks/solana/tokens/{address}?include=top_pools` — resolves
+  any SPL or Token-2022 mint dynamically (no whitelist): name, symbol, logo,
+  price, market cap, FDV, total liquidity, 24h volume, and the token's top
+  DEX pools with per-window price change, volume and buy/sell counts. Coin
+  Peek selects ONE most-liquid pool where the token is the base token, so pool
+  volume is never double-counted; token-wide 24h volume is shown separately.
+- `GET /onchain/networks/solana/pools/{pool}/ohlcv/{minute|hour}` — price and
+  volume chart series for the selected 1h/6h/24h window.
+- `GET /onchain/networks/solana/pools/{pool}/trades?token={mint}` — largest
+  recent trades with evidence-based buy/sell direction, wallet addresses,
+  amounts, timestamps and transaction hashes (linked to Solscan). The
+  ~300-trade sample cap is disclosed whenever it truncates the window.
+- `GET /onchain/networks/solana/tokens/{address}/top_holders` — largest
+  holders with rank, balance, % of supply, USD value and update timestamp
+  (Analyst plan and above; Solana RPC is the fallback, and the UI names
+  whichever source actually served the data).
+
+These feed the movement calculation engine (net buy/sell flow, pressure
+ratio, unique buyers/sellers, significant trades, holder concentration) and
+the "Why It Moved" explanation, which is generated from that structured
+evidence only. If no CoinGecko key is configured, the same calls fall back to
+GeckoTerminal's public API (CoinGecko's onchain product, identical schema)
+and every block is labelled with that source instead — the app never claims
+authenticated CoinGecko data it didn't fetch. Production runs with the
+Analyst key configured, and the source labels read "CoinGecko API" /
+"CoinGecko onchain top holders". **Data by CoinGecko API.**
+
+## How Solana is used
+
+Solana RPC (`lib/solana/`, `SOLANA_RPC_URL`, read-only — never keys, seed
+phrases or signing) provides the wallet layer CoinGecko doesn't:
+
+- `getTokenAccountsByOwner` (mint-filtered, jsonParsed) for a wallet's
+  holdings of the analysed token, with explicit SPL Token
+  (`Tokenkeg…`) and Token-2022 (`TokenzQd…`) program scans as fallback;
+  multiple token accounts for one mint are summed, with decimals and
+  per-account Solscan links.
+- `getSignaturesForAddress` + `getTransaction` (`preTokenBalances`) to prove
+  or reconstruct the wallet's balance at the start of the window — today's
+  balance is never assumed to be the past balance, and no entry price is
+  invented. When reconstruction is unavailable, that is stated plainly.
+- `getTokenLargestAccounts` + `getTokenSupply` + `getMultipleAccounts`
+  (owner resolution) as the largest-holders fallback when CoinGecko
+  `top_holders` is unavailable.
+- Address validation (base58 format) before any lookup, and Solscan links
+  for every token, pool, wallet and transaction so users can verify each
+  claim independently.
 
 ## Technology stack
 

@@ -188,3 +188,34 @@
   repo, paste env vars in the Railway dashboard, generate a domain. Production
   test matrix runs against the live URL once it exists; nothing is claimed
   verified in production until then.
+
+## 2026-12-12 — Phase 7: production deployment live + final audit
+
+- Deployed on Railway from the GitHub repo; production URL
+  https://coinpeek.up.railway.app (domain renamed from the generated
+  coin-peek-production subdomain before any submission link existed).
+  Owner configured env vars in the Railway dashboard (CoinGecko Analyst key +
+  pro-api base); no credentials in code, chat or Git.
+- Production verification (parent-run against the live URL): homepage 200;
+  6-token matrix (BONK, USDC, wSOL, JUP, WIF, RAY) across 1h/6h/24h windows
+  returned live price/volume with source labels "CoinGecko API" and holders
+  "CoinGecko onchain top holders" (10 holders each) — i.e. the authenticated
+  CoinGecko path is serving production, not the GeckoTerminal fallback.
+  Invalid token address -> typed 400; invalid wallet -> typed wallet-block
+  state with token analysis unaffected. Wallet impact verified in production:
+  BONK top-holder wallet proven-unchanged (9.35T BONK, ~$17.6M) on the 1h
+  window; one 24h wallet-history lookup returned unavailable and was
+  disclosed as such rather than estimated.
+- Final presentation patch: explicit "Data by CoinGecko API" attribution in
+  the sources footer (worded to stay honest in GeckoTerminal fallback mode,
+  where per-block source labels already name the actual source); README live
+  URL, "How CoinGecko API is used" + "How Solana is used" sections, and
+  embedded screenshots (docs/screenshots/, tracked; screenshots/ stays
+  gitignored).
+- Known limitations in production: no AI key configured, so explanations are
+  the deterministic evidence summary, labelled as such (AI path implemented,
+  activates with AI_API_KEY/AI_MODEL); wallet history depends on Solana RPC
+  rate limits unless a dedicated SOLANA_RPC_URL is set; quote-side tokens
+  (e.g. USDC, wSOL top pools) have no provider window price change and are
+  reported as insufficient evidence for that metric rather than derived;
+  trade samples cap at ~300 with truncation disclosed.
