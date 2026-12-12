@@ -152,13 +152,23 @@ npm run typecheck   # strict TypeScript check
 
 ## Deployment
 
-Coin Peek is a standard Next.js app and deploys anywhere Next.js runs
-(Vercel, Railway, Netlify, a VPS):
+Production runs on **Railway** (`railway.json` in the repo root pins the
+Nixpacks build, `npm run build`, and `npm run start`; Railway injects `PORT`).
 
-1. Push the repository to GitHub.
-2. Import it into your host (framework preset: Next.js).
-3. Add the environment variables above in the host's dashboard — never in code.
-4. Deploy, then verify the live URL loads and an analysis returns real data.
+1. Railway dashboard → New Project → Deploy from GitHub repo → `nvsirx/coin-peek`.
+2. Service → Variables → add the production environment variables:
+   - `COINGECKO_API_KEY` — CoinGecko Analyst (paid-plan) key
+   - `COINGECKO_API_BASE` — `https://pro-api.coingecko.com/api/v3`
+   - `SOLANA_RPC_URL` — dedicated Solana RPC endpoint (recommended; the public
+     endpoint rate-limits holder/history lookups)
+   - `AI_API_KEY`, `AI_MODEL`, `AI_API_BASE` — optional; without them the
+     explanation section uses the labelled deterministic evidence summary
+3. Service → Settings → Networking → Generate Domain for the public URL.
+4. Verify: open the URL, analyse a token, and confirm the source line reads
+   CoinGecko (authenticated) rather than the GeckoTerminal fallback.
+
+Keys live only in the host's variable store — never in code, never committed.
+`.env.local` is gitignored; `.env.example` contains blank placeholders only.
 
 ## Data integrity
 

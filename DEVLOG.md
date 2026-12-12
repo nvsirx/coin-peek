@@ -174,3 +174,17 @@
   not-holding with historical impact not-applicable; Token-2022 holdings use
   the same RPC paths (programId scan) but no live Token-2022 wallet was
   separately verified tonight.
+
+## 2026-12-12 — Phase 7 pre-deployment audit (deployment pending owner steps)
+
+- Secret scan: no key-shaped strings in tracked files; only `.env.example`
+  (blank placeholders) is tracked; `.env.local` gitignored; no NEXT_PUBLIC
+  variables, so no credential can reach the browser bundle. All env reads are
+  server-side (`COINGECKO_API_KEY`, `COINGECKO_API_BASE`, `SOLANA_RPC_URL`,
+  `AI_API_KEY`, `AI_MODEL`, `AI_API_BASE`).
+- `railway.json` added (Nixpacks, build/start commands, restart on failure);
+  `engines.node >= 20` pinned. Typecheck + production build pass.
+- Deployment itself requires the owner's Railway account: connect the GitHub
+  repo, paste env vars in the Railway dashboard, generate a domain. Production
+  test matrix runs against the live URL once it exists; nothing is claimed
+  verified in production until then.

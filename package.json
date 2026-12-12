@@ -26,5 +26,8 @@
     "postcss": "^8.4.49",
     "tailwindcss": "4.3.3",
     "typescript": "^5.7.0"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }
