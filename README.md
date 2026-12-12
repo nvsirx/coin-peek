@@ -4,7 +4,7 @@
 
 **Live app: https://coinpeek.up.railway.app**
 
-Coin Peek is an AI-powered Solana token movement analyzer. Paste a Solana token
+Coin Peek is an evidence-backed Solana token movement analyzer. Paste a Solana token
 contract address, pick a time window (1h, 6h or 24h), and get a clear,
 data-backed explanation of why that token's price moved — using live market
 data, real wallet activity and verifiable transaction links.
@@ -131,6 +131,25 @@ phrases or signing) provides the wallet layer CoinGecko doesn't:
 - Address validation (base58 format) before any lookup, and Solscan links
   for every token, pool, wallet and transaction so users can verify each
   claim independently.
+
+## Built during Long Tail (from 1 December 2026)
+
+Coin Peek was built from scratch during the Long Tail build window
+(1–15 December 2026); no part of it existed before 1 December. All work was
+completed and deployed on 12 December 2026 in staged phases: project
+foundation and responsive dashboard, CoinGecko onchain market-data
+integration, Solana wallet and transaction intelligence, a movement
+calculation and classification engine with evidence-linked explanations,
+wallet impact analysis with historical balance reconstruction, and production
+deployment on Railway with the authenticated CoinGecko API path verified live
+at https://coinpeek.up.railway.app.
+
+Explanations in production are currently deterministic evidence summaries
+generated from the calculated metrics and labelled as such in the UI. An
+OpenAI-compatible AI provider integration is implemented server-side
+(structured evidence in, shape-validated sections out, evidence links built
+by code) and activates when `AI_API_KEY`/`AI_MODEL` are configured; until
+then no explanation is presented as AI-generated.
 
 ## Technology stack
 
