@@ -1,0 +1,118 @@
+# Coin Peek
+
+**Every token move has a story.**
+
+Coin Peek is an AI-powered Solana token movement analyzer. Paste a Solana token
+contract address, pick a time window (1h, 6h or 24h), and get a clear,
+data-backed explanation of why that token's price moved — using live market
+data, real wallet activity and verifiable transaction links.
+
+> Status: **Phase 1 + 2 complete** (project foundation + full responsive UI
+> with honest empty states). Live CoinGecko, Solana and AI integrations land in
+> Phases 3–6. No market data is faked at any phase: unavailable data is always
+> labelled unavailable, never shown as zero or invented.
+
+## Main features
+
+- **Token analysis** — paste any Solana token contract address, choose 1h / 6h / 24h.
+- **Live market data** — price, % change, volume, market cap and liquidity via CoinGecko.
+- **"Why It Moved"** — an AI explanation grounded only in retrieved evidence
+  (price action, volume, large trades, wallet activity). If evidence is
+  insufficient, it says so; correlation is never presented as proven causation.
+- **Biggest wallets & trades** — largest recent transactions with amounts,
+  timestamps and Solscan links. Buys/sells are labelled only when reliably identifiable.
+- **Optional wallet impact** — add a wallet to see whether it holds the token
+  and an explained estimate of the value change over the window.
+
+## Technology stack
+
+- [Next.js](https://nextjs.org) (App Router) + React + TypeScript (strict)
+- [Tailwind CSS](https://tailwindcss.com) v4
+- [CoinGecko API](https://www.coingecko.com/en/api) — primary market-data provider
+- Solana RPC — on-chain transactions and balances
+- AI API abstraction (`lib/ai/`) for evidence-grounded explanations
+- [Lucide](https://lucide.dev) icons
+
+## Project structure
+
+```
+app/                  Routes and global styles
+components/
+  dashboard/          Header, analyzer form, section cards, sources footer
+  token/              Token overview, Why It Moved, biggest trades
+  charts/             Price & volume charts
+  wallet/             Wallet impact
+lib/
+  api/                Client calls to our own API routes
+  coingecko/          CoinGecko integration (server-side only)
+  solana/             Address validation, Solscan links, RPC access
+  ai/                 Explanation engine (evidence-only)
+types/                Shared TypeScript types
+hooks/                React hooks (analysis state machine)
+public/               Static assets
+```
+
+## Installation
+
+Requirements: Node.js 20+ and npm.
+
+```bash
+git clone https://github.com/nvsirx/coin-peek.git
+cd coin-peek
+npm install
+cp .env.example .env.local   # then fill in your keys (see below)
+npm run dev                  # http://localhost:3000
+```
+
+## Environment variables
+
+All keys are **server-side only** and must never be committed. Copy
+`.env.example` to `.env.local`:
+
+| Variable | Purpose |
+| --- | --- |
+| `COINGECKO_API_KEY` | CoinGecko API key (Demo or Pro/Analyst plan) |
+| `COINGECKO_API_BASE` | `https://api.coingecko.com/api/v3` (Demo) or `https://pro-api.coingecko.com/api/v3` (Pro/Analyst) |
+| `SOLANA_RPC_URL` | Solana RPC endpoint (public default provided; a dedicated provider is recommended) |
+| `AI_API_KEY` | AI provider key for explanations (Phase 6) |
+| `AI_MODEL` | AI model name (Phase 6) |
+
+## API configuration
+
+- **CoinGecko:** create a key at <https://www.coingecko.com/en/api>. The free
+  Demo plan works for development; higher plans raise rate limits and unlock
+  more endpoints. Requests are made from the server (`lib/coingecko/`) so the
+  key never reaches the browser.
+- **Solana RPC:** the public endpoint works to start but is rate-limited. For
+  production use a dedicated provider (e.g. Helius, QuickNode, Triton) and put
+  its URL in `SOLANA_RPC_URL`.
+- **AI:** configured in Phase 6 through `lib/ai/`; the provider is abstracted
+  so it can be swapped without touching the UI.
+
+## Development commands
+
+```bash
+npm run dev         # start the dev server
+npm run build       # production build
+npm run start       # run the production build
+npm run typecheck   # strict TypeScript check
+```
+
+## Deployment
+
+Coin Peek is a standard Next.js app and deploys anywhere Next.js runs
+(Vercel, Railway, Netlify, a VPS):
+
+1. Push the repository to GitHub.
+2. Import it into your host (framework preset: Next.js).
+3. Add the environment variables above in the host's dashboard — never in code.
+4. Deploy, then verify the live URL loads and an analysis returns real data.
+
+## Data integrity
+
+- No fabricated prices, volume, balances, transactions or news — ever.
+- Every transaction links to its actual Solscan page; every wallet to its Solscan account.
+- Every metric shows its source and fetch timestamp.
+- API rate limits and missing data are handled gracefully and shown honestly.
+- Coin Peek is an analysis tool, not financial advice. It never asks for
+  private keys, seed phrases or wallet connections, and it does not trade.
