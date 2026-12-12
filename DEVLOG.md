@@ -41,3 +41,51 @@
   but NOT yet live-tested — needs the key in `.env.local` / host env.
 - Screenshots: `screenshots/phase3-desktop.png`, `screenshots/phase3-mobile.png`
   (gitignored).
+
+## 2026-12-12 — Phase 4 (Solana wallet & transaction intelligence)
+
+- Pool trades: `GET /networks/solana/pools/{pool}/trades?token={mint}` on the
+  same key-first CoinGecko / GeckoTerminal-fallback provider as Phase 3.
+  Direction only from provider `kind`; unknown stays unlabelled. Window-filtered,
+  top 10 by USD, wallet + tx Solscan links. Activity summary from retrieved
+  trades only (buy/sell volume, net flow, unique buyers/sellers, largest
+  buy/sell) with explicit truncation disclosure at the ~300-trade cap.
+- Holders: `lib/solana/holders.ts` — Solana RPC `getTokenLargestAccounts` +
+  `getTokenSupply` + `getMultipleAccounts` owner resolution; top 10, % of
+  supply, "large holder" only at ≥1% of supply; 5-min cache, 429 backoff,
+  typed unavailable state (never zero/invented). Holders ≠ traders in UI copy.
+- Live tests (GeckoTerminal fallback; no CoinGecko key on this machine):
+  BONK 1h = 207 trades sampled, net +$515 buy flow; 6h/24h samples truncated
+  at 300 trades (~100 min of pool history) and disclosed as such. USDC 24h =
+  95 trades on MONERO/USDC pool, net +$42.9K. Top BONK trade: $242.05 sell,
+  128.7M BONK, tx 3GhpfjUY…kc33W.
+- **Holders could not be live-verified tonight**: public Solana RPC returns
+  429 ("Too many requests for a specific RPC call") for
+  `getTokenLargestAccounts` from this IP on every attempt (supply call worked
+  once). UI shows the honest unavailable state. Fix: dedicated
+  `SOLANA_RPC_URL` (e.g. free Helius) in host env at deploy; code path is
+  complete and degrades gracefully until then.
+- Screenshots: `screenshots/phase4-desktop.png`, `screenshots/phase4-mobile.png`
+  (gitignored). Typecheck + production build pass.
+
+## 2026-12-12 — Phase 4 patch: CoinGecko top holders primary
+
+- Holders source order flipped: CoinGecko onchain
+  `GET /onchain/networks/solana/tokens/{address}/top_holders` is now primary
+  when `COINGECKO_API_KEY` is configured (Analyst plan), because public
+  Solana RPC rate-limits `getTokenLargestAccounts`. Solana RPC holders remain
+  the fallback; both failing keeps the typed unavailable state. The UI source
+  line always names the source that actually served the data, plus the
+  provider's `last_updated_at` when CoinGecko serves it.
+- Endpoint verified live with the real Analyst key (BONK rank-1 10.6207% of
+  supply, USDC rank-1 21.6586%; labels mostly null, shown only when the
+  provider supplies one). The key lives in secure storage / host env, never
+  in this repo or the app env on the dev machine.
+- Parser (`lib/coingecko/topHolders.ts`) is pure and fixture-tested:
+  `npm run test:holders` (16 checks: string numbers, nulls stay null,
+  invalid addresses dropped, ≥1% large-holder rule, label handling).
+  Fixture lives only in `scripts/test-top-holders.ts`, never shipped to users.
+- Holder rows now also show USD value (≈) when CoinGecko reports it.
+- Local verification without a key: BONK/USDC analysis still works via the
+  GeckoTerminal fallback with holders in the honest RPC/unavailable state;
+  typecheck + production build pass.

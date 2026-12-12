@@ -8,7 +8,9 @@
  * (CoinGecko's onchain product, identical schema). The response `source`
  * field always states honestly which provider served the data.
  */
-import type { AnalysisResult, ChartPoint, TimeWindow, TopPool } from '@/types';
+import type { ActivitySummary, AnalysisResult, ChartPoint, HoldersBlock, LargeTrade, TimeWindow, TopPool, TradesBlock } from '@/types';
+import { fetchHolders } from '@/lib/solana/holders';
+import { COINGECKO_HOLDERS_SOURCE, LARGE_HOLDER_THRESHOLD_PCT, parseTopHolders } from '@/lib/coingecko/topHolders';
 
 export type ProviderErrorCode = 'TOKEN_NOT_FOUND' | 'RATE_LIMITED' | 'UPSTREAM_AUTH' | 'UPSTREAM_ERROR';
 
@@ -23,6 +25,8 @@ export class ProviderError extends Error {
 }
 
 interface Provider {
+  /** 'coingecko' only when an API key is configured; top_holders needs it. */
+  kind: 'coingecko' | 'geckoterminal';
   label: string;
   /** Base URL such that `${base}/networks/solana/...` is the onchain path. */
   onchainBase: string;
@@ -38,9 +42,10 @@ function resolveProvider(): Provider {
   if (key) {
     const base = (process.env.COINGECKO_API_BASE ?? 'https://api.coingecko.com/api/v3').replace(/\/$/, '');
     const header = base.includes('pro-api') ? 'x-cg-pro-api-key' : 'x-cg-demo-api-key';
-    return { label: 'CoinGecko API', onchainBase: `${base}/onchain`, headers: { [header]: key } };
+    return { kind: 'coingecko', label: 'CoinGecko API', onchainBase: `${base}/onchain`, headers: { [header]: key } };
   }
   return {
+    kind: 'geckoterminal',
     label: 'GeckoTerminal public API (CoinGecko onchain, no key configured)',
     onchainBase: 'https://api.geckoterminal.com/api/v2',
     headers: {},
@@ -181,6 +186,186 @@ async function fetchChart(provider: Provider, pool: ParsedPool, window: TimeWind
   }
 }
 
+
+const WINDOW_MS: Record<TimeWindow, number> = { '1h': 3_600_000, '6h': 21_600_000, '24h': 86_400_000 };
+/** Provider returns at most ~300 recent trades per pool. */
+const TRADE_SAMPLE_CAP = 300;
+
+function usd(v: number): string {
+  return `$${Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 }).format(v)}`;
+}
+
+/**
+ * Largest recent trades on the most-liquid pool + activity summary.
+ * Direction comes ONLY from the provider's `kind` field (swap evidence
+ * relative to the analyzed token via the `token=` parameter). Missing or
+ * unknown kinds stay direction=null — never guessed.
+ */
+async function fetchTradesBlock(
+  provider: Provider,
+  top: ParsedPool | null,
+  address: string,
+  window: TimeWindow,
+): Promise<TradesBlock> {
+  const base: TradesBlock = {
+    status: 'unavailable',
+    trades: [],
+    activity: null,
+    poolName: top?.pool.name ?? null,
+    source: provider.label,
+    fetchedAt: new Date().toISOString(),
+    note: null,
+  };
+  if (!top?.pool.address) {
+    return { ...base, note: 'No active liquidity pool was found, so recent trades are unavailable.' };
+  }
+  let rows: unknown[];
+  try {
+    const json = await fetchJson(
+      provider,
+      `/networks/solana/pools/${top.pool.address}/trades?token=${address}`,
+    );
+    rows = isRecord(json) && Array.isArray(json.data) ? json.data : [];
+  } catch {
+    return { ...base, note: 'Recent trades could not be fetched from the provider right now. This does not mean there was no trading.' };
+  }
+
+  const now = Date.now();
+  const windowStart = now - WINDOW_MS[window];
+  const parsed: LargeTrade[] = [];
+  let oldestReturned = Number.POSITIVE_INFINITY;
+  for (const row of rows) {
+    if (!isRecord(row) || !isRecord(row.attributes)) continue;
+    const a = row.attributes;
+    const ts = typeof a.block_timestamp === 'string' ? Date.parse(a.block_timestamp) : NaN;
+    if (Number.isNaN(ts)) continue;
+    oldestReturned = Math.min(oldestReturned, ts);
+    if (ts < windowStart) continue;
+    const kind = a.kind === 'buy' || a.kind === 'sell' ? a.kind : null;
+    const amountToken = a.from_token_address === address
+      ? num(a.from_token_amount)
+      : a.to_token_address === address ? num(a.to_token_amount) : null;
+    parsed.push({
+      signature: str(a.tx_hash) ?? '',
+      wallet: str(a.tx_from_address) ?? '',
+      direction: kind,
+      amountToken,
+      amountUsd: num(a.volume_in_usd),
+      timestamp: new Date(ts).toISOString(),
+    });
+  }
+
+  const truncated = rows.length >= TRADE_SAMPLE_CAP && oldestReturned > windowStart;
+  if (parsed.length === 0) {
+    return {
+      ...base,
+      status: 'empty',
+      note: `No trades on this pool were returned inside the last ${window}. That is an empty sample from this pool, not proof of zero activity chain-wide.`,
+    };
+  }
+
+  const buys = parsed.filter((t) => t.direction === 'buy');
+  const sells = parsed.filter((t) => t.direction === 'sell');
+  const sum = (ts: LargeTrade[]) => ts.reduce((acc, t) => acc + (t.amountUsd ?? 0), 0);
+  const buyVolumeUsd = sum(buys);
+  const sellVolumeUsd = sum(sells);
+  const net = buyVolumeUsd - sellVolumeUsd;
+  const times = parsed.map((t) => Date.parse(t.timestamp));
+  const pattern = net > 0
+    ? `Net buying in the retrieved sample: ${usd(buyVolumeUsd)} of buys vs ${usd(sellVolumeUsd)} of sells across ${parsed.length} trades`
+    : net < 0
+      ? `Net selling in the retrieved sample: ${usd(sellVolumeUsd)} of sells vs ${usd(buyVolumeUsd)} of buys across ${parsed.length} trades`
+      : `Buy and sell volume were balanced in the retrieved sample (${usd(buyVolumeUsd)} each side, ${parsed.length} trades)`;
+  const activity: ActivitySummary = {
+    tradeCount: parsed.length,
+    buyCount: buys.length,
+    sellCount: sells.length,
+    unknownCount: parsed.length - buys.length - sells.length,
+    buyVolumeUsd,
+    sellVolumeUsd,
+    netVolumeUsd: net,
+    uniqueBuyers: new Set(buys.map((t) => t.wallet).filter(Boolean)).size,
+    uniqueSellers: new Set(sells.map((t) => t.wallet).filter(Boolean)).size,
+    largestBuyUsd: buys.length ? Math.max(...buys.map((t) => t.amountUsd ?? 0)) : null,
+    largestSellUsd: sells.length ? Math.max(...sells.map((t) => t.amountUsd ?? 0)) : null,
+    truncated,
+    sampleFrom: new Date(Math.min(...times)).toISOString(),
+    sampleTo: new Date(Math.max(...times)).toISOString(),
+    summary: `${pattern} on the most-liquid pool. This describes retrieved trades only — it does not prove why the price moved or where it goes next.`,
+  };
+
+  const largest = [...parsed]
+    .sort((x, y) => (y.amountUsd ?? -1) - (x.amountUsd ?? -1))
+    .slice(0, 10);
+
+  return {
+    ...base,
+    status: 'ok',
+    trades: largest,
+    activity,
+    note: truncated
+      ? `Sample truncated: the provider returns at most ${TRADE_SAMPLE_CAP} recent trades, which does not reach back the full ${window} for this pool. Figures cover the retrieved sample only.`
+      : null,
+  };
+}
+
+const holdersCache = new Map<string, { at: number; block: HoldersBlock }>();
+const HOLDERS_CACHE_TTL_MS = 5 * 60_000;
+
+/**
+ * Largest holders, source order:
+ * 1. CoinGecko onchain top_holders (Analyst key configured) — primary.
+ * 2. Solana RPC getTokenLargestAccounts — fallback (public RPC rate-limits
+ *    this hard, hence the order).
+ * The block's `source` always names whichever source actually served the
+ * data; if both fail, the typed unavailable state says so.
+ */
+async function fetchHoldersBlock(provider: Provider, address: string): Promise<HoldersBlock> {
+  const hit = holdersCache.get(address);
+  if (hit && Date.now() - hit.at < HOLDERS_CACHE_TTL_MS) return hit.block;
+
+  let coinGeckoNote: string | null = null;
+  if (provider.kind === 'coingecko') {
+    try {
+      const json = await fetchJson(provider, `/networks/solana/tokens/${address}/top_holders`);
+      const parsed = parseTopHolders(json);
+      if (parsed) {
+        const block: HoldersBlock = {
+          status: 'ok',
+          holders: parsed.holders,
+          totalSupply: null,
+          largeThresholdPct: LARGE_HOLDER_THRESHOLD_PCT,
+          source: COINGECKO_HOLDERS_SOURCE,
+          fetchedAt: new Date().toISOString(),
+          dataUpdatedAt: parsed.dataUpdatedAt,
+          note: null,
+        };
+        holdersCache.set(address, { at: Date.now(), block });
+        return block;
+      }
+      coinGeckoNote = 'CoinGecko returned no usable holder rows for this token.';
+    } catch {
+      coinGeckoNote = 'CoinGecko top holders could not be fetched right now.';
+    }
+  }
+
+  const rpcBlock = await fetchHolders(address);
+  if (rpcBlock.status === 'ok') {
+    if (coinGeckoNote) {
+      return { ...rpcBlock, note: [coinGeckoNote, rpcBlock.note].filter(Boolean).join(' ') };
+    }
+    return rpcBlock;
+  }
+  if (coinGeckoNote) {
+    return {
+      ...rpcBlock,
+      source: `${COINGECKO_HOLDERS_SOURCE} + Solana RPC (both unavailable)`,
+      note: `${coinGeckoNote} ${rpcBlock.note ?? ''}`.trim(),
+    };
+  }
+  return rpcBlock;
+}
+
 const cache = new Map<string, { at: number; result: AnalysisResult }>();
 const CACHE_TTL_MS = 30_000;
 
@@ -202,7 +387,11 @@ async function analyzeTokenUncached(address: string, window: TimeWindow): Promis
   }
   const a = data.attributes;
   const top = parseTopPool(isRecord(json) ? json.included : null, address, window);
-  const chart = top && !top.inverted && top.pool.address ? await fetchChart(provider, top, window) : [];
+  const [chart, tradesBlock, holders] = await Promise.all([
+    top && !top.inverted && top.pool.address ? fetchChart(provider, top, window) : Promise.resolve([] as ChartPoint[]),
+    fetchTradesBlock(provider, top, address, window),
+    fetchHoldersBlock(provider, address),
+  ]);
 
   return {
     token: {
@@ -226,7 +415,9 @@ async function analyzeTokenUncached(address: string, window: TimeWindow): Promis
     topPool: top?.pool ?? null,
     chart,
     explanation: null,
-    trades: [],
+    trades: tradesBlock.trades,
+    holders,
+    tradesBlock,
     walletImpact: null,
   };
 }

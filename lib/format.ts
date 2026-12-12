@@ -37,3 +37,22 @@ export function formatFetchedAt(iso: string): string {
 export function formatTime(unixSeconds: number): string {
   return new Date(unixSeconds * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 }
+
+export function formatCompactAmount(v: number | null): string {
+  if (v === null || !Number.isFinite(v)) return '—';
+  return Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 }).format(v);
+}
+
+export function formatSupplyPct(v: number | null): string {
+  if (v === null || !Number.isFinite(v)) return '—';
+  if (v > 0 && v < 0.01) return '<0.01%';
+  return `${v.toFixed(2)}%`;
+}
+
+export function formatTimestamp(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString('en-GB', {
+    day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit',
+  });
+}

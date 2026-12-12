@@ -44,7 +44,7 @@ export default function Home() {
           <TokenOverview result={a.result} window={a.window} />
           <PriceVolumeCharts result={a.result} window={a.window} />
           <WhyItMoved />
-          <BiggestTrades />
+          <BiggestTrades result={a.result} />
           <WalletImpact />
           <SourcesFooter />
         </div>

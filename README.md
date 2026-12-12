@@ -7,10 +7,12 @@ contract address, pick a time window (1h, 6h or 24h), and get a clear,
 data-backed explanation of why that token's price moved — using live market
 data, real wallet activity and verifiable transaction links.
 
-> Status: **Phase 3 complete** (live market data). Paste a Solana token address
-> and Coin Peek fetches real price, % change, volume, market cap, FDV, liquidity,
-> most-liquid pool buys/sells and OHLCV price/volume charts for 1h / 6h / 24h.
-> Solana trades/wallets, AI explanation and wallet impact land in Phases 4–7.
+> Status: **Phase 4 complete** (live market data + wallet/trade intelligence).
+> Paste a Solana token address and Coin Peek fetches real price, % change, volume,
+> market cap, FDV, liquidity, OHLCV charts, the largest recent trades and wallet
+> activity on the most-liquid pool, and the largest holders (CoinGecko
+> onchain top holders when an Analyst key is configured, Solana RPC fallback).
+> AI explanation and wallet impact land in Phases 6–7.
 > No market data is faked at any phase: unavailable data is always labelled
 > unavailable, never shown as zero or invented.
 
@@ -21,8 +23,16 @@ data, real wallet activity and verifiable transaction links.
 - **"Why It Moved"** — an AI explanation grounded only in retrieved evidence
   (price action, volume, large trades, wallet activity). If evidence is
   insufficient, it says so; correlation is never presented as proven causation.
-- **Biggest wallets & trades** — largest recent transactions with amounts,
-  timestamps and Solscan links. Buys/sells are labelled only when reliably identifiable.
+- **Biggest wallets & trades** — largest holders (balances; primary source
+  CoinGecko onchain `top_holders` when a CoinGecko Analyst key is configured,
+  Solana RPC `getTokenLargestAccounts` as fallback — the UI always names the
+  source that served the data; "large" = ≥1% of supply, provider labels shown
+  only when supplied, never guessed identities) kept distinct from the
+  largest recent trades on the most-liquid pool, with buy/sell labels only from
+  provider swap evidence, amounts, timestamps and Solscan wallet/tx links.
+  Activity summary (net buy/sell flow, unique buyers/sellers) describes the
+  retrieved sample only and discloses when the provider's ~300-trade sample is
+  truncated before the window start.
 - **Optional wallet impact** — add a wallet to see whether it holds the token
   and an explained estimate of the value change over the window.
 
