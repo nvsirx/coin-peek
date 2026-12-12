@@ -62,7 +62,7 @@ function VolumeChart({ points }: { points: ChartPoint[] }) {
               y={H - PAD - h}
               width={Math.max(barW - 1, 1)}
               height={h}
-              fill="#5b8cff"
+              fill="#7c5cf0"
               opacity="0.75"
             />
           );
