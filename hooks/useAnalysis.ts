@@ -27,11 +27,8 @@ export function useAnalysis() {
       setStatus('error');
       return;
     }
-    if (wallet.trim() && !isValidSolanaAddress(wallet.trim())) {
-      setError('The optional wallet address is not a valid Solana address. Fix it or leave it empty.');
-      setStatus('error');
-      return;
-    }
+    // Invalid optional wallet does not block token analysis; the API
+    // returns a typed wallet-block state shown in the wallet section.
     setError(null);
     setStatus('loading');
     try {

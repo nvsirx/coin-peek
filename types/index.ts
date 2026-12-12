@@ -111,13 +111,58 @@ export interface TradesBlock {
   note: string | null;
 }
 
-export interface WalletImpact {
+export interface WalletTokenAccount {
+  address: string;
+  balanceToken: number;
+  decimals: number;
+  /** Token program that owns the account (SPL Token or Token-2022). */
+  program: string | null;
+}
+
+export type HistoricalImpactStatus =
+  | 'proven-unchanged'
+  | 'reconstructed'
+  | 'unavailable'
+  | 'not-applicable';
+
+export interface WalletImpactBlock {
+  status: 'ok' | 'not-holding' | 'unavailable' | 'invalid';
   wallet: string;
-  tokenBalance: number | null;
-  valueChangeUsd: number | null;
-  valueChangePct: number | null;
-  /** Explains estimation limits when historical data is unavailable. */
-  note: string;
+  mint: string;
+  /** True/false when holdings were actually read; null when unavailable/invalid. */
+  holds: boolean | null;
+  balanceToken: number | null;
+  decimals: number | null;
+  accountCount: number;
+  tokenAccounts: WalletTokenAccount[];
+  currentPriceUsd: number | null;
+  currentValueUsd: number | null;
+  windowStartPriceUsd: number | null;
+  /** How the window-start price was derived. */
+  priceMethod: string | null;
+  historical: {
+    status: HistoricalImpactStatus;
+    balanceAtWindowStart: number | null;
+    valueAtWindowStartUsd: number | null;
+    valueChangeUsd: number | null;
+    valueChangePct: number | null;
+    balanceChangeToken: number | null;
+    /** Portion of the change from price movement on the starting balance. */
+    priceEffectUsd: number | null;
+    /** Portion from balance changes, valued at the current price. */
+    balanceEffectUsd: number | null;
+    method: string | null;
+    note: string | null;
+  };
+  /**
+   * Illustrative ONLY, present when actual historical impact is unavailable:
+   * the price effect the current balance would have seen if held unchanged.
+   * Never the user's actual gain/loss.
+   */
+  illustrative: { valueChangeUsd: number; valueChangePct: number | null; label: string } | null;
+  source: string;
+  fetchedAt: string;
+  note: string | null;
 }
 
 export interface AnalysisResult {
@@ -132,7 +177,7 @@ export interface AnalysisResult {
   trades: LargeTrade[];
   holders: HoldersBlock;
   tradesBlock: TradesBlock;
-  walletImpact: WalletImpact | null;
+  walletImpact: WalletImpactBlock | null;
 }
 
 export interface ApiErrorBody {

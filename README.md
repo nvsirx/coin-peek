@@ -7,12 +7,15 @@ contract address, pick a time window (1h, 6h or 24h), and get a clear,
 data-backed explanation of why that token's price moved — using live market
 data, real wallet activity and verifiable transaction links.
 
-> Status: **Phase 4 complete** (live market data + wallet/trade intelligence).
+> Status: **Phase 6 complete** (live market data + wallet/trade intelligence +
+> movement explanation + wallet impact).
 > Paste a Solana token address and Coin Peek fetches real price, % change, volume,
 > market cap, FDV, liquidity, OHLCV charts, the largest recent trades and wallet
 > activity on the most-liquid pool, and the largest holders (CoinGecko
 > onchain top holders when an Analyst key is configured, Solana RPC fallback).
-> Wallet impact lands in Phase 6 (per the current plan).
+> Add an optional wallet address to see its current exposure to the token and,
+> only when transaction history proves it, how that holding's value changed
+> over the selected window.
 > No market data is faked at any phase: unavailable data is always labelled
 > unavailable, never shown as zero or invented.
 
@@ -50,8 +53,19 @@ data, real wallet activity and verifiable transaction links.
   Activity summary (net buy/sell flow, unique buyers/sellers) describes the
   retrieved sample only and discloses when the provider's ~300-trade sample is
   truncated before the window start.
-- **Optional wallet impact** — add a wallet to see whether it holds the token
-  and an explained estimate of the value change over the window.
+- **Optional wallet impact** — add a wallet (read-only; never keys, seed
+  phrases or signing) to see whether it holds the token: balance summed
+  across all its token accounts for the mint (SPL Token and Token-2022),
+  decimals, current USD value, and historical impact for the window only when
+  it can be proven — signature history showing the balance was unchanged, or
+  the starting balance read from pre-transaction token balances of the
+  earliest in-window transaction (split into price effect vs balance effect).
+  Today's balance is never assumed to be the past balance and no entry price
+  is invented. When reconstruction is unavailable, current holdings are shown
+  with the reason, plus a clearly-labelled illustrative price effect on the
+  current balance that is never presented as actual gain/loss. An invalid
+  wallet address is reported in the wallet section without failing the token
+  analysis.
 
 ## Technology stack
 

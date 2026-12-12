@@ -27,13 +27,12 @@ export async function POST(req: Request) {
   if (typeof window !== 'string' || !WINDOWS.includes(window as TimeWindow)) {
     return fail('INVALID_WINDOW', 'Time window must be 1h, 6h or 24h.', 400);
   }
-  if (wallet !== undefined && wallet !== null && wallet !== '' &&
-      (typeof wallet !== 'string' || !isValidSolanaAddress(wallet.trim()))) {
-    return fail('INVALID_WALLET', 'The optional wallet address is not a valid Solana address.', 400);
-  }
+  // An invalid optional wallet never fails token analysis: it is passed
+  // through and reported as a typed wallet-block state in the result.
+  const walletArg = typeof wallet === 'string' && wallet.trim() !== '' ? wallet.trim() : undefined;
 
   try {
-    const result = await analyzeToken(address.trim(), window as TimeWindow);
+    const result = await analyzeToken(address.trim(), window as TimeWindow, walletArg);
     return NextResponse.json(result);
   } catch (err) {
     if (err instanceof ProviderError) return fail(err.code, err.message, err.status);

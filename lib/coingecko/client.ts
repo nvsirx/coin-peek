@@ -10,6 +10,7 @@
  */
 import type { ActivitySummary, AnalysisResult, ChartPoint, HoldersBlock, LargeTrade, TimeWindow, TopPool, TradesBlock } from '@/types';
 import { fetchHolders } from '@/lib/solana/holders';
+import { fetchWalletImpact } from '@/lib/solana/walletImpact';
 import { COINGECKO_HOLDERS_SOURCE, LARGE_HOLDER_THRESHOLD_PCT, parseTopHolders } from '@/lib/coingecko/topHolders';
 import { calculateMovement } from '@/lib/analysis/movement';
 import { buildEvidenceLinks, generateExplanation } from '@/lib/ai/explain';
@@ -377,16 +378,16 @@ async function fetchHoldersBlock(provider: Provider, address: string): Promise<H
 const cache = new Map<string, { at: number; result: AnalysisResult }>();
 const CACHE_TTL_MS = 30_000;
 
-export async function analyzeToken(address: string, window: TimeWindow): Promise<AnalysisResult> {
-  const cacheKey = `${address}:${window}`;
+export async function analyzeToken(address: string, window: TimeWindow, wallet?: string): Promise<AnalysisResult> {
+  const cacheKey = `${address}:${window}:${wallet ?? ''}`;
   const hit = cache.get(cacheKey);
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.result;
-  const result = await analyzeTokenUncached(address, window);
+  const result = await analyzeTokenUncached(address, window, wallet);
   cache.set(cacheKey, { at: Date.now(), result });
   return result;
 }
 
-async function analyzeTokenUncached(address: string, window: TimeWindow): Promise<AnalysisResult> {
+async function analyzeTokenUncached(address: string, window: TimeWindow, wallet?: string): Promise<AnalysisResult> {
   const provider = resolveProvider();
   const json = await fetchJson(provider, `/networks/solana/tokens/${address}?include=top_pools`);
   const data = isRecord(json) ? json.data : null;
@@ -425,7 +426,17 @@ async function analyzeTokenUncached(address: string, window: TimeWindow): Promis
     sampledTrades: tradesResult.sampled, holders,
   });
   const ctx = { token, window, market, topPool, tradesBlock, holders };
-  const generated = await generateExplanation(ctx, movementResult);
+  const [generated, walletImpact] = await Promise.all([
+    generateExplanation(ctx, movementResult),
+    wallet
+      ? fetchWalletImpact({
+          wallet, mint: address, window,
+          currentPriceUsd: market.priceUsd,
+          priceChangePct: market.priceChangePct,
+          chartStartPriceUsd: chart.length > 0 ? chart[0].priceUsd : null,
+        })
+      : Promise.resolve(null),
+  ]);
   return {
     token,
     window,
@@ -450,6 +461,6 @@ async function analyzeTokenUncached(address: string, window: TimeWindow): Promis
     trades: tradesBlock.trades,
     holders,
     tradesBlock,
-    walletImpact: null,
+    walletImpact,
   };
 }

@@ -134,3 +134,43 @@
   concentration is null in local tests; Token-2022 supported by the same
   mint-address provider/RPC path but not separately live-verified; sampled
   wallets may be routers/aggregators (caveat shown, identities never guessed).
+
+## 2026-12-12 — Phase 6 (wallet impact analysis)
+
+- `lib/solana/walletImpact.ts`: holdings via `getTokenAccountsByOwner` mint
+  filter (program-agnostic), with explicit SPL Token + Token-2022 programId
+  scans as fallback when the mint filter returns nothing; multiple token
+  accounts for the mint are summed, decimals/account count reported.
+- Historical impact, three honest states: **proven-unchanged** (signature
+  history: no successful tx on the wallet's token account(s) in window),
+  **reconstructed** (starting balance from `preTokenBalances` of the earliest
+  in-window tx per account; change split into price effect + balance
+  effect), **unavailable** (typed reason; current holdings still shown, plus
+  a dashed-amber illustrative price effect on the current balance, labelled
+  as not actual gain/loss). Current balance is never assumed to be the past
+  balance; no entry price/cost basis invented. Window-start price from the
+  chart's first point, else derived from pool % change (method labelled).
+- Invalid optional wallet no longer fails the request: token analysis
+  proceeds and the wallet block returns a typed `invalid` state.
+- Live tests (public RPC): BONK top-holder wallet `51yZyD…bmQU5j` (owner,
+  resolved from CoinGecko top holders) 9.35T BONK / $17.64M, proven-unchanged
+  1h (+$21.8K) and 24h (-$27.8K); recent BONK trader wallets reconstructed
+  (buyer balance +754M BONK in 1h; seller sold to zero, -$83.86); USDC top
+  holder 1.836B USDC across 6 token accounts summed, historical unavailable
+  (>5 accounts reconstruction cap, disclosed); derived non-holder address ->
+  not-holding; invalid wallet -> typed state, token analysis unaffected; no
+  wallet -> walletImpact null. Note: the System Program address actually
+  holds 64,069.79 BONK (someone sent it there) — a reminder that "unlikely
+  holder" assumptions are not data.
+- Unit tests `npm run test:wallet` 22/22 (multi-account summing incl.
+  Token-2022 program, decimals, proven-unchanged/balance-changed/from-zero
+  maths, start-price derivation, preTokenBalances extraction incl.
+  created-in-tx = 0). Typecheck + production build pass. Screenshots
+  phase6-desktop/mobile (gitignored), QA'd visually.
+- Limitations: public RPC can 429 signature-history lookups (typed
+  unavailable + illustrative figure); reconstruction capped at 5 token
+  accounts and 500 signatures/account; closed token accounts are not
+  tracked, so a wallet that sold everything and closed its account reads as
+  not-holding with historical impact not-applicable; Token-2022 holdings use
+  the same RPC paths (programId scan) but no live Token-2022 wallet was
+  separately verified tonight.

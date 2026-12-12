@@ -45,7 +45,7 @@ export default function Home() {
           <PriceVolumeCharts result={a.result} window={a.window} />
           <WhyItMoved result={a.result} />
           <BiggestTrades result={a.result} />
-          <WalletImpact />
+          <WalletImpact result={a.result} window={a.window} />
           <SourcesFooter />
         </div>
       </main>
