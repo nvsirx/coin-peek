@@ -7,10 +7,12 @@ contract address, pick a time window (1h, 6h or 24h), and get a clear,
 data-backed explanation of why that token's price moved — using live market
 data, real wallet activity and verifiable transaction links.
 
-> Status: **Phase 1 + 2 complete** (project foundation + full responsive UI
-> with honest empty states). Live CoinGecko, Solana and AI integrations land in
-> Phases 3–6. No market data is faked at any phase: unavailable data is always
-> labelled unavailable, never shown as zero or invented.
+> Status: **Phase 3 complete** (live market data). Paste a Solana token address
+> and Coin Peek fetches real price, % change, volume, market cap, FDV, liquidity,
+> most-liquid pool buys/sells and OHLCV price/volume charts for 1h / 6h / 24h.
+> Solana trades/wallets, AI explanation and wallet impact land in Phases 4–7.
+> No market data is faked at any phase: unavailable data is always labelled
+> unavailable, never shown as zero or invented.
 
 ## Main features
 
@@ -82,7 +84,12 @@ All keys are **server-side only** and must never be committed. Copy
 - **CoinGecko:** create a key at <https://www.coingecko.com/en/api>. The free
   Demo plan works for development; higher plans raise rate limits and unlock
   more endpoints. Requests are made from the server (`lib/coingecko/`) so the
-  key never reaches the browser.
+  key never reaches the browser. Coin Peek uses the CoinGecko **onchain**
+  endpoints (`/onchain/networks/solana/tokens/{address}` and pool OHLCV), which
+  cover any Solana token with an active liquidity pool — not only listed coins.
+  If `COINGECKO_API_KEY` is unset, it falls back to GeckoTerminal's public API
+  (CoinGecko's onchain product, identical schema) and the UI labels that source
+  honestly. Set the key for production rate limits.
 - **Solana RPC:** the public endpoint works to start but is rate-limited. For
   production use a dedicated provider (e.g. Helius, QuickNode, Triton) and put
   its URL in `SOLANA_RPC_URL`.

@@ -1,23 +1,19 @@
 'use client';
 
 import { useCallback, useState } from 'react';
-import type { TimeWindow } from '@/types';
+import type { AnalysisResult, ApiErrorBody, TimeWindow } from '@/types';
 import { isValidSolanaAddress } from '@/lib/solana/validate';
 
-export type AnalysisStatus = 'idle' | 'loading' | 'error' | 'awaiting-data';
+export type AnalysisStatus = 'idle' | 'loading' | 'error' | 'success';
 
-/**
- * Phase 2 state machine: validates input and drives loading / error /
- * empty states. Phase 3 replaces the simulated wait with a real
- * /api/analyze call — no market data is invented in the meantime.
- */
+/** Drives the analyzer: validates input, calls /api/analyze, surfaces API errors verbatim. */
 export function useAnalysis() {
   const [address, setAddress] = useState('');
   const [wallet, setWallet] = useState('');
   const [window, setWindow] = useState<TimeWindow>('24h');
   const [status, setStatus] = useState<AnalysisStatus>('idle');
   const [error, setError] = useState<string | null>(null);
-  const [analyzedAddress, setAnalyzedAddress] = useState<string | null>(null);
+  const [result, setResult] = useState<AnalysisResult | null>(null);
 
   const analyze = useCallback(async () => {
     const trimmed = address.trim();
@@ -38,15 +34,30 @@ export function useAnalysis() {
     }
     setError(null);
     setStatus('loading');
-    // Phase 3: POST /api/analyze here. For now we surface the honest
-    // empty state so the full interface can be reviewed end to end.
-    await new Promise((resolve) => setTimeout(resolve, 900));
-    setAnalyzedAddress(trimmed);
-    setStatus('awaiting-data');
-  }, [address, wallet]);
+    try {
+      const res = await fetch('/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ address: trimmed, window, wallet: wallet.trim() || undefined }),
+      });
+      const json = (await res.json().catch(() => null)) as AnalysisResult | ApiErrorBody | null;
+      if (!res.ok || !json || 'error' in json) {
+        const message = json && 'error' in json ? json.error.message
+          : 'Analysis failed. Try again shortly.';
+        setError(message);
+        setStatus('error');
+        return;
+      }
+      setResult(json);
+      setStatus('success');
+    } catch {
+      setError('Could not reach the Coin Peek server. Check your connection and try again.');
+      setStatus('error');
+    }
+  }, [address, wallet, window]);
 
   return {
     address, setAddress, wallet, setWallet, window, setWindow,
-    status, error, analyzedAddress, analyze,
+    status, error, result, analyze,
   };
 }

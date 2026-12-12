@@ -69,9 +69,14 @@ export default function AnalyzerForm(p: Props) {
         </div>
       </div>
 
-      <label htmlFor="wallet-address" className="mt-5 flex items-center gap-2 text-sm font-medium">
-        <Wallet size={15} className="text-muted" />
-        Your wallet <span className="font-normal text-muted">(optional — see your personal impact)</span>
+      <label htmlFor="wallet-address" className="mt-5 block text-sm font-medium">
+        <span className="flex items-center gap-2">
+          <Wallet size={15} className="shrink-0 text-muted" />
+          Your wallet
+        </span>
+        <span className="mt-0.5 block pl-[23px] font-normal text-muted sm:inline sm:pl-2">
+          (optional — see your personal impact)
+        </span>
       </label>
       <input
         id="wallet-address"
